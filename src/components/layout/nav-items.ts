@@ -65,6 +65,12 @@ export const MOBILE_TAB_ITEMS: NavItem[] = [
     href: "/search",
     icon: Search,
   },
+  {
+    label: "Triage",
+    href: "/triage",
+    icon: DatabaseZap,
+    adminOnly: true,
+  },
 ];
 
 const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [

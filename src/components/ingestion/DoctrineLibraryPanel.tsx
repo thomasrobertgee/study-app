@@ -85,7 +85,7 @@ export function DoctrineLibraryPanel({
   }
 
   return (
-    <section className="rounded-xl border border-surface-700 bg-surface-900 p-6">
+    <section className="rounded-xl border border-surface-700 bg-surface-900 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-700 pb-4">
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-emerald-verified" />
@@ -131,7 +131,7 @@ export function DoctrineLibraryPanel({
             return (
               <li
                 key={doc.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-surface-700 bg-surface-950 px-3.5 py-2.5 text-xs"
+                className="flex flex-col gap-2.5 rounded-lg border border-surface-700 bg-surface-950 p-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-3.5 sm:py-2.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +158,7 @@ export function DoctrineLibraryPanel({
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex items-center justify-end gap-2 sm:shrink-0">
                   <button
                     type="button"
                     disabled={

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "ingest": "tsx scripts/ingest.ts"
+    "ingest": "tsx scripts/ingest.ts",
+    "import-mcqs": "tsx scripts/import-mcqs.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

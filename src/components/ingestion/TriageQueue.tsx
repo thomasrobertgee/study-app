@@ -76,8 +76,8 @@ function QuestionSnapshot({
   sourceReference: string;
 }) {
   return (
-    <div className="flex flex-col rounded-lg border border-surface-700 bg-surface-950 p-4">
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col break-words rounded-lg border border-surface-700 bg-surface-950 p-3.5 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${badgeClass}`}
         >
@@ -300,12 +300,12 @@ export function TriageQueue({
           />
         </div>
 
-        <div className="mt-4 flex items-center justify-end gap-2">
+        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
           <button
             type="button"
             disabled={isBusy}
             onClick={() => setEditDraft(null)}
-            className="rounded-lg border border-surface-700 bg-surface-850 px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink-primary"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink-primary sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-xs"
           >
             Cancel
           </button>
@@ -335,7 +335,7 @@ export function TriageQueue({
                 });
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-verified px-3.5 py-1.5 text-xs font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-verified px-3.5 py-2.5 text-sm font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-xs"
           >
             {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>
@@ -350,7 +350,7 @@ export function TriageQueue({
   }
 
   return (
-    <section className="rounded-xl border border-surface-700 bg-surface-900 p-6">
+    <section className="rounded-xl border border-surface-700 bg-surface-900 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-surface-700 pb-4">
         <div>
           <h2 className="text-base font-semibold text-ink-primary">
@@ -371,18 +371,18 @@ export function TriageQueue({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
         <button
           type="button"
           onClick={() => setActiveTab("outdated")}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-3.5 ${
             activeTab === "outdated"
               ? "border-signal bg-signal-muted/40 text-ink-primary"
               : "border-surface-700 bg-surface-950 text-ink-secondary hover:text-ink-primary"
           }`}
         >
-          <AlertTriangle className="h-3.5 w-3.5 text-signal" />
-          <span>Outdated</span>
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-signal" />
+          <span className="truncate">Outdated</span>
           <span className="rounded bg-surface-850 px-1.5 py-0.5 font-mono text-[11px]">
             {counts.outdated}
           </span>
@@ -391,14 +391,14 @@ export function TriageQueue({
         <button
           type="button"
           onClick={() => setActiveTab("duplicate_review")}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-3.5 ${
             activeTab === "duplicate_review"
               ? "border-amber-alert bg-amber-alert/15 text-ink-primary"
               : "border-surface-700 bg-surface-950 text-ink-secondary hover:text-ink-primary"
           }`}
         >
-          <CopyCheck className="h-3.5 w-3.5 text-amber-alert" />
-          <span>Duplicates</span>
+          <CopyCheck className="h-3.5 w-3.5 shrink-0 text-amber-alert" />
+          <span className="truncate">Duplicates</span>
           <span className="rounded bg-surface-850 px-1.5 py-0.5 font-mono text-[11px]">
             {counts.duplicate_review}
           </span>
@@ -407,14 +407,14 @@ export function TriageQueue({
         <button
           type="button"
           onClick={() => setActiveTab("unverified")}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-3.5 ${
             activeTab === "unverified"
               ? "border-ink-secondary bg-surface-800 text-ink-primary"
               : "border-surface-700 bg-surface-950 text-ink-secondary hover:text-ink-primary"
           }`}
         >
-          <HelpCircle className="h-3.5 w-3.5 text-ink-secondary" />
-          <span>Unverified</span>
+          <HelpCircle className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+          <span className="truncate">Unverified</span>
           <span className="rounded bg-surface-850 px-1.5 py-0.5 font-mono text-[11px]">
             {counts.unverified}
           </span>
@@ -445,9 +445,9 @@ export function TriageQueue({
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-5"
+                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-3.5 sm:p-5"
                 >
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <QuestionSnapshot
                       label="Original Question"
                       badgeClass="bg-signal-muted/60 text-signal"
@@ -509,14 +509,14 @@ export function TriageQueue({
                     )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                  <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() =>
                         void runAction(item.id, { action: "archive" })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-secondary hover:text-ink-primary disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink-primary disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <Archive className="h-3.5 w-3.5" />
                       <span>Archive</span>
@@ -535,7 +535,7 @@ export function TriageQueue({
                             rw?.source_reference ?? item.source_reference,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       <span>Edit</span>
@@ -547,7 +547,7 @@ export function TriageQueue({
                         onClick={() =>
                           void runAction(item.id, { action: "accept_rewrite" })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-verified px-4 py-2 text-xs font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-verified px-4 py-2.5 text-sm font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                       >
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -582,9 +582,9 @@ export function TriageQueue({
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-5"
+                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-3.5 sm:p-5"
                 >
-                  <div className="mb-3 flex items-center justify-between">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded bg-amber-alert/15 px-2.5 py-1 font-mono text-xs font-semibold text-amber-alert">
                       Cosine Similarity: {simPct}
                     </span>
@@ -593,7 +593,7 @@ export function TriageQueue({
                     </span>
                   </div>
 
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {existing ? (
                       <QuestionSnapshot
                         label={`Existing (${existing.status})`}
@@ -623,7 +623,7 @@ export function TriageQueue({
                     />
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                  <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -633,7 +633,7 @@ export function TriageQueue({
                           resolution: "keep_existing",
                         })
                       }
-                      className="rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       Keep Existing
                     </button>
@@ -646,7 +646,7 @@ export function TriageQueue({
                           resolution: "keep_incoming",
                         })
                       }
-                      className="rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       Keep Incoming & Fact-Check
                     </button>
@@ -669,7 +669,7 @@ export function TriageQueue({
                               item.source_reference,
                           })
                         }
-                        className="rounded-lg bg-amber-alert px-3.5 py-2 text-xs font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-amber-alert px-3.5 py-2.5 text-sm font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                       >
                         Merge / Keep Best
                       </button>
@@ -683,7 +683,7 @@ export function TriageQueue({
                           resolution: "keep_both",
                         })
                       }
-                      className="rounded-lg bg-signal px-3.5 py-2 text-xs font-semibold text-white hover:bg-signal-hover disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-signal px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-signal-hover disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       {isBusy ? "Checking..." : "Keep Both"}
                     </button>
@@ -708,7 +708,7 @@ export function TriageQueue({
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-5"
+                  className="rounded-xl border border-surface-700 bg-surface-900/60 p-3.5 sm:p-5"
                 >
                   <QuestionSnapshot
                     label="Unverified"
@@ -746,14 +746,14 @@ export function TriageQueue({
                     </div>
                   )}
 
-                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                  <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() =>
                         void runAction(item.id, { action: "archive" })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-secondary hover:text-ink-primary disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink-primary disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <Archive className="h-3.5 w-3.5" />
                       <span>Archive</span>
@@ -764,7 +764,7 @@ export function TriageQueue({
                       onClick={() =>
                         void runAction(item.id, { action: "recheck" })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${isBusy ? "animate-spin" : ""}`}
@@ -784,7 +784,7 @@ export function TriageQueue({
                           source_reference: item.source_reference,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-surface-700 bg-surface-850 px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-surface-800 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       <span>Edit & Verify</span>
@@ -799,7 +799,7 @@ export function TriageQueue({
                           updates: {},
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-verified px-3.5 py-2 text-xs font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-verified px-3.5 py-2.5 text-sm font-semibold text-surface-950 hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:w-auto sm:py-2 sm:text-xs"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>Verify As-Is</span>

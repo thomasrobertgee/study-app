@@ -62,9 +62,11 @@ interface CompletedItemSummary {
 
 interface StudyEngineClientProps {
   initialMode: StudyMode;
+  initialTypeFilter?: "all" | QuestionType;
   initialCounts: StudyModeCounts;
   initialCards: StudyCard[];
   initialDocFilter: StudyDocFilter | null;
+  isAdmin?: boolean;
   schemaReady: boolean;
 }
 
@@ -95,14 +97,19 @@ function countPromptGaps(prompt: string): number {
 
 export function StudyEngineClient({
   initialMode,
+  initialTypeFilter = "all",
   initialCounts,
   initialCards,
   initialDocFilter,
+  isAdmin = false,
   schemaReady,
 }: StudyEngineClientProps) {
   const { openFeedback } = useFeedbackModal();
   const [mode, setMode] = useState<StudyMode>(initialMode);
-  const [typeFilter, setTypeFilter] = useState<"all" | QuestionType>("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | QuestionType>(
+    initialTypeFilter,
+  );
+  const [practiceAhead, setPracticeAhead] = useState(false);
   const [docFilter, setDocFilter] = useState<StudyDocFilter | null>(
     initialDocFilter,
   );
@@ -160,6 +167,7 @@ export function StudyEngineClient({
         cache: "no-store",
       });
       const payload = (await response.json()) as {
+        typeFilter?: "all" | QuestionType;
         counts?: StudyModeCounts;
         cards?: StudyCard[];
         docFilter?: StudyDocFilter | null;
@@ -171,7 +179,8 @@ export function StudyEngineClient({
       } else {
         const nextCards = payload.cards ?? [];
         setMode(nextMode);
-        setTypeFilter(nextTypeFilter);
+        setTypeFilter(payload.typeFilter ?? nextTypeFilter);
+        setPracticeAhead(includeEarly);
         setDocFilter(nextMode === "daily" ? (payload.docFilter ?? null) : null);
         if (payload.counts) {
           setCounts(payload.counts);
@@ -299,7 +308,9 @@ export function StudyEngineClient({
           <button
             type="button"
             disabled={isLoadingQueue}
-            onClick={() => void loadModeQueue("daily", typeFilter, false, null)}
+            onClick={() =>
+              void loadModeQueue("daily", typeFilter, practiceAhead, null)
+            }
             className="rounded-lg border border-surface-700 bg-surface-900 px-3 py-1 font-medium text-ink-secondary hover:text-ink-primary"
           >
             Clear Filter
@@ -345,19 +356,25 @@ export function StudyEngineClient({
         <div className="flex flex-wrap items-center gap-2">
           {TYPE_FILTERS.map((filter) => {
             const active = typeFilter === filter.id;
+            const filterCount = counts.typeCounts[filter.id];
             return (
               <button
                 key={filter.id}
                 type="button"
                 disabled={isLoadingQueue}
-                onClick={() => void loadModeQueue("daily", filter.id, false)}
+                onClick={() =>
+                  void loadModeQueue("daily", filter.id, practiceAhead)
+                }
                 className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
                     ? "border-signal/60 bg-signal-muted/40 text-ink-primary"
                     : "border-surface-700 bg-surface-900 text-ink-secondary hover:text-ink-primary"
                 }`}
               >
-                {filter.label}
+                {filter.label}{" "}
+                <span className="font-mono tabular-nums text-ink-muted">
+                  ({filterCount})
+                </span>
               </button>
             );
           })}
@@ -401,41 +418,75 @@ export function StudyEngineClient({
           </div>
         </section>
       ) : !currentCard ? (
-        <section className="rounded-xl border border-surface-700 bg-surface-900 p-8 text-center">
-          <BookOpen className="mx-auto h-9 w-9 text-ink-muted" />
-          <h2 className="mt-4 text-base font-semibold text-ink-primary">
-            {mode === "leech"
-              ? "No leech cards (3+ lapses)"
-              : counts.totalVerified === 0
-                ? "No verified questions in your bank yet"
-                : "No due cards right now"}
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-secondary">
-            {counts.totalVerified === 0
-              ? "Verify questions in the desktop Ingestion & Triage Hub to start spaced repetition."
-              : mode === "leech"
-                ? "Great work — questions only enter Leech Drill once lapse count reaches 3."
-                : "Your FSRS queue is caught up. You can study ahead from your verified bank if you want extra practice."}
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {counts.totalVerified > 0 && mode !== "leech" && (
-              <button
-                type="button"
-                onClick={() => void loadModeQueue(mode, typeFilter, true)}
-                className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>Practice Ahead Anyway</span>
-              </button>
-            )}
-            <Link
-              href="/ingestion"
-              className="hidden items-center gap-2 rounded-lg border border-surface-700 bg-surface-850 px-4 py-2.5 text-xs font-medium text-ink-primary hover:bg-surface-800 md:inline-flex"
-            >
-              <span>Open Ingestion & Triage</span>
-            </Link>
-          </div>
-        </section>
+        (() => {
+          const selectedTypeLabel =
+            TYPE_FILTERS.find((f) => f.id === typeFilter)?.label ?? "";
+          const selectedTypeTotal =
+            mode === "daily"
+              ? counts.typeCounts[typeFilter]
+              : counts.totalVerified;
+          const noCardsForSelectedType =
+            mode === "daily" && typeFilter !== "all" && selectedTypeTotal === 0;
+
+          return (
+            <section className="rounded-xl border border-surface-700 bg-surface-900 p-8 text-center">
+              <BookOpen className="mx-auto h-9 w-9 text-ink-muted" />
+              <h2 className="mt-4 text-base font-semibold text-ink-primary">
+                {mode === "leech"
+                  ? "No leech cards (3+ lapses)"
+                  : counts.totalVerified === 0
+                    ? "No verified questions in your bank yet"
+                    : noCardsForSelectedType
+                      ? `No verified ${selectedTypeLabel} questions in your bank yet`
+                      : typeFilter !== "all" && mode === "daily"
+                        ? `No due ${selectedTypeLabel} cards right now`
+                        : "No due cards right now"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-secondary">
+                {counts.totalVerified === 0
+                  ? isAdmin
+                    ? "Verify questions in Question Triage to start spaced repetition."
+                    : "Ask your admin to verify questions before studying."
+                  : mode === "leech"
+                    ? "Great work — questions only enter Leech Drill once lapse count reaches 3."
+                    : noCardsForSelectedType
+                      ? `There are currently 0 verified ${selectedTypeLabel} questions available.`
+                      : "Your FSRS queue is caught up. You can study ahead from your verified bank if you want extra practice."}
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                {noCardsForSelectedType && (
+                  <button
+                    type="button"
+                    onClick={() => void loadModeQueue("daily", "all", false)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
+                  >
+                    <span>Show All Types</span>
+                  </button>
+                )}
+                {selectedTypeTotal > 0 && mode !== "leech" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadModeQueue(mode, typeFilter, true)
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    <span>Practice Ahead Anyway</span>
+                  </button>
+                )}
+                {isAdmin && (
+                  <Link
+                    href="/triage"
+                    className="inline-flex items-center gap-2 rounded-lg border border-surface-700 bg-surface-850 px-4 py-2.5 text-xs font-medium text-ink-primary hover:bg-surface-800"
+                  >
+                    <span>Open Question Triage</span>
+                  </Link>
+                )}
+              </div>
+            </section>
+          );
+        })()
       ) : !result ? (
         /* PRE-ANSWER QUESTION CARD */
         <form

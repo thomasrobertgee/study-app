@@ -4,16 +4,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MOBILE_TAB_ITEMS, isNavActive } from "@/components/layout/nav-items";
 
-export function MobileBottomNav() {
+interface MobileBottomNavProps {
+  isAdmin: boolean;
+}
+
+export function MobileBottomNav({ isAdmin }: MobileBottomNavProps) {
   const pathname = usePathname();
+  const visibleItems = MOBILE_TAB_ITEMS.filter(
+    (item) => !item.adminOnly || isAdmin,
+  );
 
   return (
     <nav
       aria-label="Mobile navigation"
       className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-surface-700 bg-surface-900/95 backdrop-blur md:hidden"
     >
-      <div className="grid h-16 grid-cols-4">
-        {MOBILE_TAB_ITEMS.map((item) => {
+      <div
+        className={`grid h-16 ${
+          visibleItems.length === 5 ? "grid-cols-5" : "grid-cols-4"
+        }`}
+      >
+        {visibleItems.map((item) => {
           const active = isNavActive(pathname, item.href);
           const Icon = item.icon;
 

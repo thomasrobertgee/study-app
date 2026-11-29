@@ -20,11 +20,19 @@ export interface StudyCard {
   lapse_count: number;
 }
 
+export interface StudyTypeCounts {
+  all: number;
+  mcq: number;
+  fill_gap: number;
+  short_answer: number;
+}
+
 export interface StudyModeCounts {
   dailyDue: number;
   sprintDue: number;
   leechCount: number;
   totalVerified: number;
+  typeCounts: StudyTypeCounts;
 }
 
 export interface StudyDocFilter {
@@ -77,35 +85,89 @@ function sanitizeStudyCard(row: MergedStudyQuestion): StudyCard {
   };
 }
 
+const PAGE_SIZE = 1000;
+
+async function fetchAllVerifiedQuestions(
+  supabase: SupabaseClient<Database>,
+): Promise<VerifiedQuestionRow[]> {
+  const allRows: VerifiedQuestionRow[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("questions")
+      .select(
+        "id, type, prompt, options, max_marks, source_doc_id, source_reference, created_at",
+      )
+      .eq("status", "verified")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const batch = data ?? [];
+    allRows.push(...batch);
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
+async function fetchAllUserProgress(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<Array<{ question_id: string; due_date: string; lapse_count: number }>> {
+  const allRows: Array<{
+    question_id: string;
+    due_date: string;
+    lapse_count: number;
+  }> = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("user_question_progress")
+      .select("question_id, due_date, lapse_count")
+      .eq("user_id", userId)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const batch = data ?? [];
+    allRows.push(...batch);
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
 async function fetchUserMergedQuestions(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<MergedStudyQuestion[]> {
   const nowIso = new Date().toISOString();
 
-  const [questionsRes, progressRes] = await Promise.all([
-    supabase
-      .from("questions")
-      .select(
-        "id, type, prompt, options, max_marks, source_doc_id, source_reference, created_at",
-      )
-      .eq("status", "verified"),
-    supabase
-      .from("user_question_progress")
-      .select("question_id, due_date, lapse_count")
-      .eq("user_id", userId),
+  const [questions, progressRows] = await Promise.all([
+    fetchAllVerifiedQuestions(supabase),
+    fetchAllUserProgress(supabase, userId),
   ]);
 
-  const firstError = questionsRes.error || progressRes.error;
-  if (firstError) {
-    throw new Error(firstError.message);
-  }
-
   const progressMap = new Map(
-    (progressRes.data ?? []).map((p) => [p.question_id, p]),
+    progressRows.map((p) => [p.question_id, p]),
   );
 
-  return (questionsRes.data ?? []).map((q) => {
+  return questions.map((q) => {
     const progress = progressMap.get(q.id);
     const dueDate = progress ? progress.due_date : q.created_at;
     const lapseCount = progress ? progress.lapse_count : 0;
@@ -122,6 +184,7 @@ async function fetchUserMergedQuestions(
 
 function computeModeCounts(
   merged: MergedStudyQuestion[],
+  scopedForTypes: MergedStudyQuestion[] = merged,
 ): StudyModeCounts {
   const dailyDue = merged.filter((q) => q.isDue).length;
   const leechCount = merged.filter((q) => q.lapse_count >= 3).length;
@@ -131,6 +194,13 @@ function computeModeCounts(
     sprintDue: Math.min(8, dailyDue),
     leechCount,
     totalVerified: merged.length,
+    typeCounts: {
+      all: scopedForTypes.length,
+      mcq: scopedForTypes.filter((q) => q.type === "mcq").length,
+      fill_gap: scopedForTypes.filter((q) => q.type === "fill_gap").length,
+      short_answer: scopedForTypes.filter((q) => q.type === "short_answer")
+        .length,
+    },
   };
 }
 
@@ -153,6 +223,7 @@ export async function loadStudyQueue(
   },
 ): Promise<{
   mode: StudyMode;
+  typeFilter: "all" | QuestionType;
   counts: StudyModeCounts;
   cards: StudyCard[];
   docFilter: StudyDocFilter | null;
@@ -166,7 +237,7 @@ export async function loadStudyQueue(
   } = options;
 
   const merged = await fetchUserMergedQuestions(supabase, userId);
-  const counts = computeModeCounts(merged);
+  let counts = computeModeCounts(merged);
 
   const byDueDateAsc = (a: MergedStudyQuestion, b: MergedStudyQuestion) =>
     a.due_date.localeCompare(b.due_date);
@@ -181,19 +252,22 @@ export async function loadStudyQueue(
 
     if (docRow) {
       docFilter = docRow;
-      let docCards = merged.filter((q) => q.source_doc_id === docId);
+      const docAllCards = merged.filter((q) => q.source_doc_id === docId);
+      counts = computeModeCounts(merged, docAllCards);
+
+      let docCards = docAllCards;
       if (typeFilter !== "all" && mode === "daily") {
         docCards = docCards.filter((q) => q.type === typeFilter);
       }
 
       const dueDocCards = docCards.filter((q) => q.isDue).sort(byDueDateAsc);
-      const selected =
-        dueDocCards.length > 0
-          ? dueDocCards.slice(0, 30)
-          : [...docCards].sort(byDueDateAsc).slice(0, 30);
+      const selected = includeEarly
+        ? [...docCards].sort(byDueDateAsc).slice(0, 30)
+        : dueDocCards.slice(0, 30);
 
       return {
         mode,
+        typeFilter,
         counts,
         cards: selected.map(sanitizeStudyCard),
         docFilter,
@@ -214,6 +288,7 @@ export async function loadStudyQueue(
 
     return {
       mode,
+      typeFilter,
       counts,
       cards: leeches.map(sanitizeStudyCard),
       docFilter,
@@ -243,22 +318,27 @@ export async function loadStudyQueue(
 
     return {
       mode,
+      typeFilter,
       counts,
       cards: combined.map(sanitizeStudyCard),
       docFilter,
     };
   }
 
-  // Daily Review: per-user due cards ordered by due_date
-  let dailyPool = includeEarly ? merged : merged.filter((q) => q.isDue);
-  if (typeFilter !== "all") {
-    dailyPool = dailyPool.filter((q) => q.type === typeFilter);
-  }
+  // Daily Review: filter by exact questions.type enum first, then due status (unless includeEarly)
+  const typedPool =
+    typeFilter === "all"
+      ? merged
+      : merged.filter((q) => q.type === typeFilter);
+  const dailyPool = includeEarly
+    ? typedPool
+    : typedPool.filter((q) => q.isDue);
 
   const dailyCards = [...dailyPool].sort(byDueDateAsc).slice(0, 40);
 
   return {
     mode,
+    typeFilter,
     counts,
     cards: dailyCards.map(sanitizeStudyCard),
     docFilter,
