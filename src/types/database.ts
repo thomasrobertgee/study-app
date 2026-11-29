@@ -24,7 +24,7 @@ export type QuestionStatus =
   | "duplicate_review"
   | "archived";
 
-export type ConfidenceLevel = "confident" | "guessed" | "unsure";
+export type ConfidenceLevel = "confident" | "guessed" | "unsure" | "researched";
 
 export type FeedbackType = "bug" | "question_issue" | "feature_request" | "other";
 

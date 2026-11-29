@@ -103,13 +103,13 @@ export function deserializeFsrsCard(
 
 /**
  * Maps objective question accuracy + confidence to an FSRS rating.
- * Correct + Guessed (or Unsure) is downgraded to Hard so the card returns sooner.
+ * Researched or incorrect answers return Rating.Again; Correct + Guessed (or Unsure) -> Hard.
  */
 export function mapObjectiveToFsrsRating(
   isCorrect: boolean,
   confidence: ConfidenceLevel,
 ): Grade {
-  if (!isCorrect) {
+  if (!isCorrect || confidence === "researched") {
     return Rating.Again;
   }
   if (confidence === "guessed" || confidence === "unsure") {
@@ -178,6 +178,7 @@ export function scheduleReview(
   rating: Grade,
   now: Date = new Date(),
   currentLapseCount?: number,
+  options?: { skipLapsePenalty?: boolean },
 ): ScheduledQuestionUpdate {
   const currentCard = deserializeFsrsCard(rawState, now);
   const { card: nextCard } = scheduler.next(currentCard, now, rating);
@@ -186,8 +187,9 @@ export function scheduleReview(
     currentCard.lapses,
     currentLapseCount ?? 0,
   );
-  const lapseCount =
-    rating === Rating.Again
+  const lapseCount = options?.skipLapsePenalty
+    ? baselineLapses
+    : rating === Rating.Again
       ? Math.max(nextCard.lapses, baselineLapses + 1)
       : Math.max(nextCard.lapses, baselineLapses);
 

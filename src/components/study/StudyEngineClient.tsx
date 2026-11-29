@@ -45,6 +45,7 @@ interface SubmitResult {
   memoryHook: string | null;
   modelAnswer: string;
   sourceReference: string;
+  confidence?: ConfidenceLevel;
   fsrs: {
     ratingLabel: "Again" | "Hard" | "Good" | "Easy";
     nextDueDate: string;
@@ -625,36 +626,71 @@ export function StudyEngineClient({
 
           {/* Confidence Toggle + Submit Bar */}
           <div className="mt-6 flex flex-col gap-4 border-t border-surface-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-ink-muted">
-                Confidence:
-              </span>
-              <div className="inline-flex rounded-lg border border-surface-700 bg-surface-950 p-0.5">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setConfidence("confident")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    confidence === "confident"
-                      ? "bg-surface-800 text-ink-primary"
-                      : "text-ink-muted hover:text-ink-secondary"
-                  }`}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                <span className="text-xs font-medium text-ink-muted">
+                  Confidence:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Answer confidence"
+                  className="grid grid-cols-3 rounded-lg border border-surface-700 bg-surface-950 p-0.5 sm:inline-flex"
                 >
-                  Confident
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setConfidence("guessed")}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    confidence === "guessed"
-                      ? "bg-amber-alert/20 text-amber-alert"
-                      : "text-ink-muted hover:text-ink-secondary"
-                  }`}
-                >
-                  Guessed
-                </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfidence("confident")}
+                    className={`rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition-colors sm:px-3 ${
+                      confidence === "confident"
+                        ? "bg-surface-800 text-ink-primary"
+                        : "text-ink-muted hover:text-ink-secondary"
+                    }`}
+                  >
+                    Confident
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfidence("guessed")}
+                    title="Guessed — correct answers are scheduled as Hard"
+                    className={`rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition-colors sm:px-3 ${
+                      confidence === "guessed"
+                        ? "bg-amber-alert/20 text-amber-alert"
+                        : "text-ink-muted hover:text-ink-secondary"
+                    }`}
+                  >
+                    Guessed
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfidence("researched")}
+                    title="Looked up in doctrine — returns soon for unaided recall"
+                    className={`rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition-colors sm:px-3 ${
+                      confidence === "researched"
+                        ? "bg-sky-500/20 text-sky-300"
+                        : "text-ink-muted hover:text-ink-secondary"
+                    }`}
+                  >
+                    Researched
+                  </button>
+                </div>
               </div>
+              <p
+                className={`text-[11px] ${
+                  confidence === "researched"
+                    ? "text-sky-300/90"
+                    : confidence === "guessed"
+                      ? "text-amber-alert/85"
+                      : "text-ink-muted"
+                }`}
+              >
+                {confidence === "researched"
+                  ? "Looked up in doctrine — scheduled for unaided recall check (no lapse penalty if correct)."
+                  : confidence === "guessed"
+                    ? "Correct guesses are scheduled as Hard so they return sooner."
+                    : "Unaided recall — select Researched if you looked it up in doctrine."}
+              </p>
             </div>
 
             <button
@@ -731,6 +767,13 @@ export function StudyEngineClient({
                   FSRS: {result.fsrs.ratingLabel}
                 </span>
               </div>
+
+              {result.confidence === "researched" && (
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 font-mono text-[11px] font-medium text-sky-300">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>Researched • Scheduled for recall check</span>
+                </div>
+              )}
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="rounded border border-surface-700 bg-surface-850 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-ink-primary">

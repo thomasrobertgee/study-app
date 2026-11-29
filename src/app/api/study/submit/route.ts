@@ -9,6 +9,7 @@ import {
   getFsrsRatingLabel,
   mapObjectiveToFsrsRating,
   mapScorePercentToFsrsRating,
+  Rating,
   scheduleReview,
   type Grade,
 } from "@/lib/fsrs/scheduler";
@@ -54,7 +55,8 @@ export async function POST(request: Request) {
   const confidence: ConfidenceLevel =
     body.confidence === "confident" ||
     body.confidence === "guessed" ||
-    body.confidence === "unsure"
+    body.confidence === "unsure" ||
+    body.confidence === "researched"
       ? body.confidence
       : "confident";
 
@@ -137,9 +139,11 @@ export async function POST(request: Request) {
     pointsHit = isCorrect ? [question.model_answer] : [];
     pointsMissed = isCorrect ? [] : [`Correct option: ${question.model_answer}`];
     feedback = isCorrect
-      ? confidence === "guessed"
-        ? "Correct answer, marked as Guessed — scheduled as Hard so it returns sooner."
-        : "Correct."
+      ? confidence === "researched"
+        ? "Correct (looked up in doctrine) — scheduled as Again for an unaided recall check, with no lapse penalty."
+        : confidence === "guessed"
+          ? "Correct answer, marked as Guessed — scheduled as Hard so it returns sooner."
+          : "Correct."
       : `Incorrect. Expected: ${question.model_answer}`;
 
     if (isLeech) {
@@ -154,9 +158,11 @@ export async function POST(request: Request) {
     if (exactHit) {
       isCorrect = true;
       feedback =
-        confidence === "guessed"
-          ? "Exact match, marked as Guessed — scheduled as Hard so it returns sooner."
-          : "Exact match.";
+        confidence === "researched"
+          ? "Exact match (looked up in doctrine) — scheduled as Again for an unaided recall check, with no lapse penalty."
+          : confidence === "guessed"
+            ? "Exact match, marked as Guessed — scheduled as Hard so it returns sooner."
+            : "Exact match.";
     } else {
       const equiv = await checkFillGapEquivalence(
         question.prompt,
@@ -212,12 +218,18 @@ export async function POST(request: Request) {
       ? Math.round((scoreAwarded / question.max_marks) * 100)
       : 0;
 
+  const isResearched = confidence === "researched";
+  if (isResearched) {
+    fsrsRating = Rating.Again;
+  }
+
   const now = new Date();
   const scheduled = scheduleReview(
     currentFsrsState,
     fsrsRating,
     now,
     currentLapseCount,
+    { skipLapsePenalty: isResearched && isCorrect },
   );
 
   const [attemptRes, progressUpsertRes] = await Promise.all([
@@ -275,6 +287,7 @@ export async function POST(request: Request) {
     memoryHook,
     modelAnswer: question.model_answer,
     sourceReference: question.source_reference,
+    confidence,
     fsrs: {
       ratingLabel: getFsrsRatingLabel(fsrsRating),
       nextDueDate: scheduled.due_date,

@@ -227,7 +227,10 @@ export function AnalyticsDashboardClient({
               : "—"}
           </p>
           <p className="mt-0.5 text-[11px] text-ink-muted">
-            {summary.totalAttempts} logged attempts
+            {summary.unaidedAttempts} unaided
+            {summary.researchedAttempts > 0
+              ? ` • ${summary.researchedAttempts} researched`
+              : ""}
           </p>
         </div>
 
@@ -287,8 +290,8 @@ export function AnalyticsDashboardClient({
           </div>
 
           <p className="mt-2 text-xs text-ink-secondary">
-            Rolling 7-day and 14-day accuracy against the 70% Pass Floor and 85%
-            Top 60 Target.
+            Rolling 7-day and 14-day unaided recall accuracy against the 70%
+            Pass Floor and 85% Top 60 Target.
           </p>
 
           <div className="mt-4 h-64 w-full">
@@ -459,7 +462,7 @@ export function AnalyticsDashboardClient({
           </div>
 
           <div className="mt-4 h-44 w-full">
-            {summary.totalAttempts === 0 ? (
+            {summary.unaidedAttempts === 0 ? (
               <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-surface-700 bg-surface-950 p-6 text-center text-xs text-ink-muted">
                 Format accuracy bars will populate after your first graded
                 questions.

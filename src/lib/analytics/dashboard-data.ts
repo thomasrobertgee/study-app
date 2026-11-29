@@ -43,6 +43,8 @@ export interface DashboardAnalyticsPayload {
     verifiedBank: number;
     totalDocs: number;
     totalAttempts: number;
+    unaidedAttempts: number;
+    researchedAttempts: number;
     leechCount: number;
     rolling7dAccuracy: number | null;
   };
@@ -60,6 +62,8 @@ export function createEmptyDashboardAnalytics(): DashboardAnalyticsPayload {
       verifiedBank: 0,
       totalDocs: 0,
       totalAttempts: 0,
+      unaidedAttempts: 0,
+      researchedAttempts: 0,
       leechCount: 0,
       rolling7dAccuracy: null,
     },
@@ -135,7 +139,7 @@ export async function fetchDashboardAnalytics(
     supabase
       .from("study_attempts")
       .select(
-        "id, question_id, score_awarded, max_marks, blind_spot_tags, created_at",
+        "id, question_id, score_awarded, max_marks, confidence, blind_spot_tags, created_at",
       )
       .eq("user_id", userId)
       .order("created_at", { ascending: true }),
@@ -173,16 +177,21 @@ export async function fetchDashboardAnalytics(
 
   const questionMap = new Map(questions.map((q) => [q.id, q]));
 
-  // 1. Readiness Trajectory (last 30 UTC days, rolling 7-day & 14-day windows)
+  // 1. Readiness Trajectory (last 30 UTC days, rolling 7-day & 14-day windows — unaided attempts only)
   const parsedAttempts = attempts.map((a) => ({
     ...a,
     dayMs: toDayStartUtcMs(new Date(a.created_at)),
     scoreNum: Number(a.score_awarded) || 0,
     maxNum: Number(a.max_marks) || 0,
   }));
+  const unaidedAttempts = parsedAttempts.filter(
+    (a) => a.confidence !== "researched",
+  );
+  const researchedAttemptsCount =
+    parsedAttempts.length - unaidedAttempts.length;
 
   const trajectory: TrajectoryPoint[] = [];
-  if (parsedAttempts.length > 0) {
+  if (unaidedAttempts.length > 0) {
     for (let offset = 29; offset >= 0; offset -= 1) {
       const endMs = todayMs - offset * DAY_MS;
       const start7Ms = endMs - 6 * DAY_MS;
@@ -195,7 +204,7 @@ export async function fetchDashboardAnalytics(
       let max14 = 0;
       let count14 = 0;
 
-      for (const a of parsedAttempts) {
+      for (const a of unaidedAttempts) {
         if (a.dayMs <= endMs && a.dayMs >= start14Ms) {
           awarded14 += a.scoreNum;
           max14 += a.maxNum;
@@ -241,7 +250,7 @@ export async function fetchDashboardAnalytics(
     string,
     { attempts: number; awarded: number; max: number }
   >();
-  for (const a of parsedAttempts) {
+  for (const a of unaidedAttempts) {
     const q = questionMap.get(a.question_id);
     const docId = q?.source_doc_id;
     if (!docId) {
@@ -312,7 +321,7 @@ export async function fetchDashboardAnalytics(
     QuestionType,
     { attempts: number; awarded: number; max: number }
   >();
-  for (const a of parsedAttempts) {
+  for (const a of unaidedAttempts) {
     const q = questionMap.get(a.question_id);
     if (!q) {
       continue;
@@ -397,6 +406,8 @@ export async function fetchDashboardAnalytics(
       verifiedBank: verifiedQuestions.length,
       totalDocs: docs.length,
       totalAttempts: parsedAttempts.length,
+      unaidedAttempts: unaidedAttempts.length,
+      researchedAttempts: researchedAttemptsCount,
       leechCount,
       rolling7dAccuracy: latestRolling7d,
     },
