@@ -1,4 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  deriveQuestionOrigin,
+  type QuestionOriginInfo,
+} from "@/lib/study/question-origin";
 import type {
   Database,
   FactCheckCitation,
@@ -6,6 +10,8 @@ import type {
   Question,
   QuestionType,
 } from "@/types/database";
+
+export type { QuestionOriginInfo };
 
 export type StudyMode = "daily" | "sprint" | "leech";
 
@@ -18,6 +24,7 @@ export interface StudyCard {
   source_reference: string;
   due_date: string;
   lapse_count: number;
+  origin: QuestionOriginInfo;
 }
 
 export interface StudyTypeCounts {
@@ -59,7 +66,9 @@ interface VerifiedQuestionRow {
   max_marks: number;
   source_doc_id: string | null;
   source_reference: string;
+  fact_check_notes: string;
   created_at: string;
+  updated_at: string;
 }
 
 interface MergedStudyQuestion extends VerifiedQuestionRow {
@@ -82,6 +91,7 @@ function sanitizeStudyCard(row: MergedStudyQuestion): StudyCard {
     source_reference: row.source_reference,
     due_date: row.due_date,
     lapse_count: row.lapse_count,
+    origin: deriveQuestionOrigin(row),
   };
 }
 
@@ -97,7 +107,7 @@ async function fetchAllVerifiedQuestions(
     const { data, error } = await supabase
       .from("questions")
       .select(
-        "id, type, prompt, options, max_marks, source_doc_id, source_reference, created_at",
+        "id, type, prompt, options, max_marks, source_doc_id, source_reference, fact_check_notes, created_at, updated_at",
       )
       .eq("status", "verified")
       .order("id", { ascending: true })

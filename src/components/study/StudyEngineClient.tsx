@@ -21,6 +21,7 @@ import {
   DoctrineReferenceList,
   MobileDoctrineDrawer,
 } from "@/components/study/DoctrineReferencePanel";
+import { QuestionOriginBadge } from "@/components/study/QuestionOriginBadge";
 import { VoiceDictationButton } from "@/components/study/VoiceDictationButton";
 import type {
   CitedDoctrineChunk,
@@ -502,6 +503,7 @@ export function StudyEngineClient({
                     ? "Fill-in-the-Gap"
                     : "Short Answer"}
               </span>
+              <QuestionOriginBadge origin={currentCard.origin} />
               <span className="font-mono text-xs text-ink-muted">
                 {currentCard.max_marks}{" "}
                 {currentCard.max_marks === 1 ? "mark" : "marks"}
@@ -730,7 +732,18 @@ export function StudyEngineClient({
                 </span>
               </div>
 
-              <p className="mt-4 text-xs font-medium text-ink-muted">
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="rounded border border-surface-700 bg-surface-850 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-ink-primary">
+                  {currentCard.type === "mcq"
+                    ? "MCQ"
+                    : currentCard.type === "fill_gap"
+                      ? "Fill-in-the-Gap"
+                      : "Short Answer"}
+                </span>
+                <QuestionOriginBadge origin={currentCard.origin} />
+              </div>
+
+              <p className="mt-2.5 text-xs font-medium text-ink-muted">
                 {currentCard.prompt}
               </p>
 
