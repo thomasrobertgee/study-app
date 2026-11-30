@@ -93,7 +93,9 @@ export async function POST(request: Request) {
   const [questionsRes, docsRes] = await Promise.all([
     supabase
       .from("questions")
-      .select("*")
+      .select(
+        "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_citations"
+      )
       .in("id", questionIds)
       .eq("status", "verified"),
     supabase.from("doctrine_docs").select("id, title, category"),
@@ -113,28 +115,32 @@ export async function POST(request: Request) {
     (docsRes.data ?? []).map((d) => [d.id, d]),
   );
 
-  // Prepare batch short-answer inputs for gemini-3.5-flash-lite
-  const shortAnswerInputs: ExamShortAnswerInput[] = [];
-  for (const entry of normalizedEntries) {
+  // Prepare batch short-answer inputs for gemini-3.5-flash-lite in parallel
+  const shortAnswerEntries = normalizedEntries.flatMap((entry) => {
     const q = questionMap.get(entry.questionId);
     if (!q || q.type !== "short_answer" || !entry.userAnswer) {
-      continue;
+      return [];
     }
+    return [{ entry, q }];
+  });
 
-    const chunks = await fetchCitedDoctrineChunks(supabase, q);
-    const doctrineContext = chunks
-      .map((c) => `[${c.doc_title}, p. ${c.page_number}] ${c.content}`)
-      .join("\n\n");
+  const shortAnswerInputs: ExamShortAnswerInput[] = await Promise.all(
+    shortAnswerEntries.map(async ({ entry, q }) => {
+      const chunks = await fetchCitedDoctrineChunks(supabase, q);
+      const doctrineContext = chunks
+        .map((c) => `[${c.doc_title}, p. ${c.page_number}] ${c.content}`)
+        .join("\n\n");
 
-    shortAnswerInputs.push({
-      questionId: q.id,
-      prompt: q.prompt,
-      modelAnswer: q.model_answer,
-      maxMarks: q.max_marks,
-      userAnswer: entry.userAnswer,
-      doctrineContext,
-    });
-  }
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        modelAnswer: q.model_answer,
+        maxMarks: q.max_marks,
+        userAnswer: entry.userAnswer,
+        doctrineContext,
+      };
+    }),
+  );
 
   const shortGradeMap =
     await batchGradeShortAnswersWithFRVAssessor(shortAnswerInputs);

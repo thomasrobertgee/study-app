@@ -246,43 +246,45 @@ export async function loadStudyQueue(
     docId = null,
   } = options;
 
-  const merged = await fetchUserMergedQuestions(supabase, userId);
+  const [merged, docRow] = await Promise.all([
+    fetchUserMergedQuestions(supabase, userId),
+    docId
+      ? supabase
+          .from("doctrine_docs")
+          .select("id, title, category")
+          .eq("id", docId)
+          .maybeSingle()
+          .then((res) => res.data ?? null)
+      : Promise.resolve<StudyDocFilter | null>(null),
+  ]);
   let counts = computeModeCounts(merged);
 
   const byDueDateAsc = (a: MergedStudyQuestion, b: MergedStudyQuestion) =>
     a.due_date.localeCompare(b.due_date);
 
   let docFilter: StudyDocFilter | null = null;
-  if (docId) {
-    const { data: docRow } = await supabase
-      .from("doctrine_docs")
-      .select("id, title, category")
-      .eq("id", docId)
-      .maybeSingle();
+  if (docRow) {
+    docFilter = docRow;
+    const docAllCards = merged.filter((q) => q.source_doc_id === docId);
+    counts = computeModeCounts(merged, docAllCards);
 
-    if (docRow) {
-      docFilter = docRow;
-      const docAllCards = merged.filter((q) => q.source_doc_id === docId);
-      counts = computeModeCounts(merged, docAllCards);
-
-      let docCards = docAllCards;
-      if (typeFilter !== "all" && mode === "daily") {
-        docCards = docCards.filter((q) => q.type === typeFilter);
-      }
-
-      const dueDocCards = docCards.filter((q) => q.isDue).sort(byDueDateAsc);
-      const selected = includeEarly
-        ? [...docCards].sort(byDueDateAsc).slice(0, 30)
-        : dueDocCards.slice(0, 30);
-
-      return {
-        mode,
-        typeFilter,
-        counts,
-        cards: selected.map(sanitizeStudyCard),
-        docFilter,
-      };
+    let docCards = docAllCards;
+    if (typeFilter !== "all" && mode === "daily") {
+      docCards = docCards.filter((q) => q.type === typeFilter);
     }
+
+    const dueDocCards = docCards.filter((q) => q.isDue).sort(byDueDateAsc);
+    const selected = includeEarly
+      ? [...docCards].sort(byDueDateAsc).slice(0, 30)
+      : dueDocCards.slice(0, 30);
+
+    return {
+      mode,
+      typeFilter,
+      counts,
+      cards: selected.map(sanitizeStudyCard),
+      docFilter,
+    };
   }
 
   if (mode === "leech") {
@@ -357,10 +359,9 @@ export async function loadStudyQueue(
 
 export async function fetchCitedDoctrineChunks(
   supabase: SupabaseClient<Database>,
-  question: Pick<
-    Question,
-    "fact_check_citations" | "embedding" | "source_doc_id"
-  >,
+  question: Pick<Question, "id" | "fact_check_citations" | "source_doc_id"> & {
+    embedding?: string | null;
+  },
 ): Promise<CitedDoctrineChunk[]> {
   const rawCitations = Array.isArray(question.fact_check_citations)
     ? (question.fact_check_citations as unknown as FactCheckCitation[])
@@ -410,29 +411,7 @@ export async function fetchCitedDoctrineChunks(
     }
   }
 
-  // Fallback 1: vector search using question embedding
-  if (question.embedding) {
-    const { data: matched } = await supabase.rpc("match_doctrine_chunks", {
-      query_embedding: question.embedding,
-      match_threshold: 0.35,
-      match_count: 3,
-      filter_category: null,
-    });
-
-    if (matched && matched.length > 0) {
-      return matched.map((m) => ({
-        id: m.id,
-        doc_id: m.doc_id,
-        doc_title: m.doc_title,
-        doc_category: m.doc_category,
-        page_number: m.page_number,
-        content: m.content,
-        similarity: m.similarity,
-      }));
-    }
-  }
-
-  // Fallback 2: source_doc_id chunks
+  // Fallback 1: indexed source_doc_id chunks (avoids pulling the 768-dim embedding vector)
   if (question.source_doc_id) {
     const [docRes, chunksRes] = await Promise.all([
       supabase
@@ -457,6 +436,38 @@ export async function fetchCitedDoctrineChunks(
         page_number: chunk.page_number,
         content: chunk.content,
         similarity: null,
+      }));
+    }
+  }
+
+  // Fallback 2: lazily load question embedding for vector search only if needed
+  let queryEmbedding = question.embedding ?? null;
+  if (!queryEmbedding) {
+    const { data: embeddingRow } = await supabase
+      .from("questions")
+      .select("embedding")
+      .eq("id", question.id)
+      .maybeSingle();
+    queryEmbedding = embeddingRow?.embedding ?? null;
+  }
+
+  if (queryEmbedding) {
+    const { data: matched } = await supabase.rpc("match_doctrine_chunks", {
+      query_embedding: queryEmbedding,
+      match_threshold: 0.35,
+      match_count: 3,
+      filter_category: null,
+    });
+
+    if (matched && matched.length > 0) {
+      return matched.map((m) => ({
+        id: m.id,
+        doc_id: m.doc_id,
+        doc_title: m.doc_title,
+        doc_category: m.doc_category,
+        page_number: m.page_number,
+        content: m.content,
+        similarity: m.similarity,
       }));
     }
   }

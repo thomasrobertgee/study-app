@@ -65,7 +65,7 @@ export async function fetchTriageSnapshot(
   ] = await Promise.all([
     supabase
       .from("doctrine_docs")
-      .select("*")
+      .select("id, title, category, file_path, uploaded_at")
       .order("uploaded_at", { ascending: false }),
     supabase.from("doctrine_chunks").select("doc_id"),
     supabase

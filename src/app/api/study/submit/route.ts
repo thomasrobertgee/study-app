@@ -74,7 +74,13 @@ export async function POST(request: Request) {
   }
 
   const [questionRes, progressRes] = await Promise.all([
-    supabase.from("questions").select("*").eq("id", questionId).maybeSingle(),
+    supabase
+      .from("questions")
+      .select(
+        "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_citations"
+      )
+      .eq("id", questionId)
+      .maybeSingle(),
     supabase
       .from("user_question_progress")
       .select("fsrs_state, due_date, lapse_count")
