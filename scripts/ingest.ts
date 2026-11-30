@@ -141,6 +141,10 @@ async function collectStudyFiles(dir: string): Promise<string[]> {
     }
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name.toLowerCase() === "excluded") {
+        console.log(`Skipping excluded folder: ${entry.name}/`);
+        continue;
+      }
       const nested = await collectStudyFiles(fullPath);
       files.push(...nested);
     } else if (entry.isFile()) {
