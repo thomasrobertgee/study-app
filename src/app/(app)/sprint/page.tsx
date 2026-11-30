@@ -7,12 +7,20 @@ import {
 import { isAdminEmail } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function SprintPage() {
+interface SprintPageProps {
+  searchParams: Promise<{ highYield?: string }>;
+}
+
+export default async function SprintPage({ searchParams }: SprintPageProps) {
+  const params = await searchParams;
+  const initialHighYieldOnly = params.highYield === "true";
+
   let counts: StudyModeCounts = {
     dailyDue: 0,
     sprintDue: 0,
     leechCount: 0,
     totalVerified: 0,
+    highYieldCount: 0,
     typeCounts: {
       all: 0,
       mcq: 0,
@@ -35,6 +43,7 @@ export default async function SprintPage() {
       const loaded = await loadStudyQueue(supabase, {
         userId: user.id,
         mode: "sprint",
+        highYieldOnly: initialHighYieldOnly,
       });
       counts = loaded.counts;
       cards = loaded.cards;
@@ -47,6 +56,7 @@ export default async function SprintPage() {
     <StudyEngineClient
       initialMode="sprint"
       initialTypeFilter="all"
+      initialHighYieldOnly={initialHighYieldOnly}
       initialCounts={counts}
       initialCards={cards}
       initialDocFilter={null}

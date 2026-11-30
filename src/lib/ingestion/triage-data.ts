@@ -25,7 +25,7 @@ export interface TriageSnapshotPayload {
 }
 
 export const QUESTION_SELECT_COLUMNS =
-  "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_notes, suggested_rewrite, duplicate_of_id, duplicate_similarity, fact_check_citations, fsrs_state, due_date, lapse_count, created_at, updated_at";
+  "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_notes, suggested_rewrite, duplicate_of_id, duplicate_similarity, fact_check_citations, fsrs_state, due_date, lapse_count, exam_probability, is_trending, probability_topic, created_at, updated_at";
 
 const TRIAGE_STATUSES: QuestionStatus[] = [
   "unverified",

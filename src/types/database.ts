@@ -81,6 +81,9 @@ export type Question = {
   fsrs_state: Json;
   due_date: string;
   lapse_count: number;
+  exam_probability: number | null;
+  is_trending: boolean;
+  probability_topic: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -209,6 +212,9 @@ export type Database = {
           fsrs_state?: Json;
           due_date?: string;
           lapse_count?: number;
+          exam_probability?: number | null;
+          is_trending?: boolean;
+          probability_topic?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -231,6 +237,9 @@ export type Database = {
           fsrs_state?: Json;
           due_date?: string;
           lapse_count?: number;
+          exam_probability?: number | null;
+          is_trending?: boolean;
+          probability_topic?: string | null;
           created_at?: string;
           updated_at?: string;
         };

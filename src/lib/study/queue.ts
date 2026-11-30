@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { HIGH_YIELD_THRESHOLD } from "@/lib/study/exam-probabilities";
 import {
   deriveQuestionOrigin,
   type QuestionOriginInfo,
@@ -24,6 +25,9 @@ export interface StudyCard {
   source_reference: string;
   due_date: string;
   lapse_count: number;
+  exam_probability: number | null;
+  is_trending: boolean;
+  probability_topic: string | null;
   origin: QuestionOriginInfo;
 }
 
@@ -39,6 +43,7 @@ export interface StudyModeCounts {
   sprintDue: number;
   leechCount: number;
   totalVerified: number;
+  highYieldCount: number;
   typeCounts: StudyTypeCounts;
 }
 
@@ -67,6 +72,9 @@ interface VerifiedQuestionRow {
   source_doc_id: string | null;
   source_reference: string;
   fact_check_notes: string;
+  exam_probability: number | null;
+  is_trending: boolean;
+  probability_topic: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -75,6 +83,7 @@ interface MergedStudyQuestion extends VerifiedQuestionRow {
   due_date: string;
   lapse_count: number;
   isDue: boolean;
+  isNew: boolean;
 }
 
 function sanitizeStudyCard(row: MergedStudyQuestion): StudyCard {
@@ -91,6 +100,9 @@ function sanitizeStudyCard(row: MergedStudyQuestion): StudyCard {
     source_reference: row.source_reference,
     due_date: row.due_date,
     lapse_count: row.lapse_count,
+    exam_probability: row.exam_probability,
+    is_trending: row.is_trending,
+    probability_topic: row.probability_topic,
     origin: deriveQuestionOrigin(row),
   };
 }
@@ -107,7 +119,7 @@ async function fetchAllVerifiedQuestions(
     const { data, error } = await supabase
       .from("questions")
       .select(
-        "id, type, prompt, options, max_marks, source_doc_id, source_reference, fact_check_notes, created_at, updated_at",
+        "id, type, prompt, options, max_marks, source_doc_id, source_reference, fact_check_notes, exam_probability, is_trending, probability_topic, created_at, updated_at",
       )
       .eq("status", "verified")
       .order("id", { ascending: true })
@@ -188,27 +200,50 @@ async function fetchUserMergedQuestions(
       due_date: dueDate,
       lapse_count: lapseCount,
       isDue,
+      isNew: !progress,
     };
   });
+}
+
+function isHighYieldQuestion(q: Pick<VerifiedQuestionRow, "exam_probability">): boolean {
+  return q.exam_probability !== null && q.exam_probability >= HIGH_YIELD_THRESHOLD;
+}
+
+function compareYieldThenDue(a: MergedStudyQuestion, b: MergedStudyQuestion): number {
+  const probDiff = (b.exam_probability ?? -1) - (a.exam_probability ?? -1);
+  if (probDiff !== 0) {
+    return probDiff;
+  }
+  const trendDiff = (b.is_trending ? 1 : 0) - (a.is_trending ? 1 : 0);
+  if (trendDiff !== 0) {
+    return trendDiff;
+  }
+  return a.due_date.localeCompare(b.due_date);
 }
 
 function computeModeCounts(
   merged: MergedStudyQuestion[],
   scopedForTypes: MergedStudyQuestion[] = merged,
+  highYieldOnly: boolean = false,
 ): StudyModeCounts {
   const dailyDue = merged.filter((q) => q.isDue).length;
   const leechCount = merged.filter((q) => q.lapse_count >= 3).length;
+  const highYieldCount = scopedForTypes.filter(isHighYieldQuestion).length;
+  const effectiveForTypes = highYieldOnly
+    ? scopedForTypes.filter(isHighYieldQuestion)
+    : scopedForTypes;
 
   return {
     dailyDue,
     sprintDue: Math.min(8, dailyDue),
     leechCount,
     totalVerified: merged.length,
+    highYieldCount,
     typeCounts: {
-      all: scopedForTypes.length,
-      mcq: scopedForTypes.filter((q) => q.type === "mcq").length,
-      fill_gap: scopedForTypes.filter((q) => q.type === "fill_gap").length,
-      short_answer: scopedForTypes.filter((q) => q.type === "short_answer")
+      all: effectiveForTypes.length,
+      mcq: effectiveForTypes.filter((q) => q.type === "mcq").length,
+      fill_gap: effectiveForTypes.filter((q) => q.type === "fill_gap").length,
+      short_answer: effectiveForTypes.filter((q) => q.type === "short_answer")
         .length,
     },
   };
@@ -228,12 +263,14 @@ export async function loadStudyQueue(
     userId: string;
     mode: StudyMode;
     typeFilter?: "all" | QuestionType;
+    highYieldOnly?: boolean;
     includeEarly?: boolean;
     docId?: string | null;
   },
 ): Promise<{
   mode: StudyMode;
   typeFilter: "all" | QuestionType;
+  highYieldOnly: boolean;
   counts: StudyModeCounts;
   cards: StudyCard[];
   docFilter: StudyDocFilter | null;
@@ -242,6 +279,7 @@ export async function loadStudyQueue(
     userId,
     mode,
     typeFilter = "all",
+    highYieldOnly = false,
     includeEarly = false,
     docId = null,
   } = options;
@@ -257,30 +295,30 @@ export async function loadStudyQueue(
           .then((res) => res.data ?? null)
       : Promise.resolve<StudyDocFilter | null>(null),
   ]);
-  let counts = computeModeCounts(merged);
-
-  const byDueDateAsc = (a: MergedStudyQuestion, b: MergedStudyQuestion) =>
-    a.due_date.localeCompare(b.due_date);
+  let counts = computeModeCounts(merged, merged, highYieldOnly);
 
   let docFilter: StudyDocFilter | null = null;
   if (docRow) {
     docFilter = docRow;
     const docAllCards = merged.filter((q) => q.source_doc_id === docId);
-    counts = computeModeCounts(merged, docAllCards);
+    counts = computeModeCounts(merged, docAllCards, highYieldOnly);
 
-    let docCards = docAllCards;
+    let docCards = highYieldOnly
+      ? docAllCards.filter(isHighYieldQuestion)
+      : docAllCards;
     if (typeFilter !== "all" && mode === "daily") {
       docCards = docCards.filter((q) => q.type === typeFilter);
     }
 
-    const dueDocCards = docCards.filter((q) => q.isDue).sort(byDueDateAsc);
+    const dueDocCards = docCards.filter((q) => q.isDue).sort(compareYieldThenDue);
     const selected = includeEarly
-      ? [...docCards].sort(byDueDateAsc).slice(0, 30)
+      ? [...docCards].sort(compareYieldThenDue).slice(0, 30)
       : dueDocCards.slice(0, 30);
 
     return {
       mode,
       typeFilter,
+      highYieldOnly,
       counts,
       cards: selected.map(sanitizeStudyCard),
       docFilter,
@@ -294,24 +332,29 @@ export async function loadStudyQueue(
         if (b.lapse_count !== a.lapse_count) {
           return b.lapse_count - a.lapse_count;
         }
-        return byDueDateAsc(a, b);
+        return compareYieldThenDue(a, b);
       })
       .slice(0, 30);
 
     return {
       mode,
       typeFilter,
+      highYieldOnly,
       counts,
       cards: leeches.map(sanitizeStudyCard),
       docFilter,
     };
   }
 
+  const yieldScoped = highYieldOnly
+    ? merged.filter(isHighYieldQuestion)
+    : merged;
+
   if (mode === "sprint") {
-    const pool = includeEarly ? merged : merged.filter((q) => q.isDue);
+    const pool = includeEarly ? yieldScoped : yieldScoped.filter((q) => q.isDue);
     const objectives = pool
       .filter((q) => q.type === "mcq" || q.type === "fill_gap")
-      .sort(byDueDateAsc)
+      .sort(compareYieldThenDue)
       .slice(0, 8);
 
     const combined = [...objectives];
@@ -319,10 +362,19 @@ export async function loadStudyQueue(
       const shorts = pool
         .filter((q) => q.type === "short_answer")
         .sort((a, b) => {
+          const probDiff =
+            (b.exam_probability ?? -1) - (a.exam_probability ?? -1);
+          if (probDiff !== 0) {
+            return probDiff;
+          }
+          const trendDiff = (b.is_trending ? 1 : 0) - (a.is_trending ? 1 : 0);
+          if (trendDiff !== 0) {
+            return trendDiff;
+          }
           if (a.max_marks !== b.max_marks) {
             return a.max_marks - b.max_marks;
           }
-          return byDueDateAsc(a, b);
+          return a.due_date.localeCompare(b.due_date);
         })
         .slice(0, 8 - combined.length);
       combined.push(...shorts);
@@ -331,26 +383,28 @@ export async function loadStudyQueue(
     return {
       mode,
       typeFilter,
+      highYieldOnly,
       counts,
       cards: combined.map(sanitizeStudyCard),
       docFilter,
     };
   }
 
-  // Daily Review: filter by exact questions.type enum first, then due status (unless includeEarly)
+  // Daily Review: filter by High Yield + exact questions.type enum, then sort by probability & trending first
   const typedPool =
     typeFilter === "all"
-      ? merged
-      : merged.filter((q) => q.type === typeFilter);
+      ? yieldScoped
+      : yieldScoped.filter((q) => q.type === typeFilter);
   const dailyPool = includeEarly
     ? typedPool
     : typedPool.filter((q) => q.isDue);
 
-  const dailyCards = [...dailyPool].sort(byDueDateAsc).slice(0, 40);
+  const dailyCards = [...dailyPool].sort(compareYieldThenDue).slice(0, 40);
 
   return {
     mode,
     typeFilter,
+    highYieldOnly,
     counts,
     cards: dailyCards.map(sanitizeStudyCard),
     docFilter,

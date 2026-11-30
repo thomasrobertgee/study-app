@@ -1,4 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  HIGH_YIELD_THRESHOLD,
+  HIGH_YIELD_TOPICS,
+  type ProbabilityTier,
+} from "@/lib/study/exam-probabilities";
 import type { Database, QuestionType } from "@/types/database";
 
 export interface TrajectoryPoint {
@@ -37,6 +42,20 @@ export interface BlindSpotItem {
   marksDropped: number;
 }
 
+export interface HighYieldReadiness {
+  verifiedCount: number;
+  testedCount: number;
+  unaidedAttempts: number;
+  accuracyPercent: number | null;
+}
+
+export interface HighYieldGapItem {
+  topic: string;
+  probability: ProbabilityTier;
+  isTrending: boolean;
+  verifiedCount: number;
+}
+
 export interface DashboardAnalyticsPayload {
   summary: {
     dueNow: number;
@@ -48,6 +67,8 @@ export interface DashboardAnalyticsPayload {
     leechCount: number;
     rolling7dAccuracy: number | null;
   };
+  highYieldReadiness: HighYieldReadiness;
+  highYieldGaps: HighYieldGapItem[];
   trajectory: TrajectoryPoint[];
   doctrineMastery: DoctrineMasteryItem[];
   formatBreakdown: FormatBreakdownItem[];
@@ -67,6 +88,13 @@ export function createEmptyDashboardAnalytics(): DashboardAnalyticsPayload {
       leechCount: 0,
       rolling7dAccuracy: null,
     },
+    highYieldReadiness: {
+      verifiedCount: 0,
+      testedCount: 0,
+      unaidedAttempts: 0,
+      accuracyPercent: null,
+    },
+    highYieldGaps: [],
     trajectory: [],
     doctrineMastery: [],
     formatBreakdown: [
@@ -131,7 +159,9 @@ export async function fetchDashboardAnalytics(
       .order("title", { ascending: true }),
     supabase
       .from("questions")
-      .select("id, type, source_doc_id, status"),
+      .select(
+        "id, type, source_doc_id, status, exam_probability, is_trending, probability_topic",
+      ),
     supabase
       .from("user_question_progress")
       .select("question_id, due_date, lapse_count")
@@ -400,6 +430,68 @@ export async function fetchDashboardAnalytics(
     blindSpotSummary = `You drop marks most often on ${blindSpots[0].tag} and ${blindSpots[1].tag}.`;
   }
 
+  // 5. Ben Smyrk 2024 High-Yield Readiness (67%+) & Topic Gaps (0-1 verified questions)
+  const highYieldQuestionIds = new Set<string>();
+  const topicVerifiedCounts = new Map<string, number>();
+
+  for (const q of verifiedQuestions) {
+    if (
+      q.exam_probability !== null &&
+      q.exam_probability >= HIGH_YIELD_THRESHOLD
+    ) {
+      highYieldQuestionIds.add(q.id);
+    }
+    if (q.probability_topic) {
+      topicVerifiedCounts.set(
+        q.probability_topic,
+        (topicVerifiedCounts.get(q.probability_topic) ?? 0) + 1,
+      );
+    }
+  }
+
+  let hyUnaidedCount = 0;
+  let hyAwarded = 0;
+  let hyMax = 0;
+  const hyTestedIds = new Set<string>();
+
+  for (const a of unaidedAttempts) {
+    if (!highYieldQuestionIds.has(a.question_id)) {
+      continue;
+    }
+    hyUnaidedCount += 1;
+    hyAwarded += a.scoreNum;
+    hyMax += a.maxNum;
+    hyTestedIds.add(a.question_id);
+  }
+
+  const highYieldReadiness: HighYieldReadiness = {
+    verifiedCount: highYieldQuestionIds.size,
+    testedCount: hyTestedIds.size,
+    unaidedAttempts: hyUnaidedCount,
+    accuracyPercent:
+      hyMax > 0 ? Math.round((hyAwarded / hyMax) * 1000) / 10 : null,
+  };
+
+  const highYieldGaps: HighYieldGapItem[] = HIGH_YIELD_TOPICS.map((item) => ({
+    topic: item.topic,
+    probability: item.probability,
+    isTrending: item.isTrending,
+    verifiedCount: topicVerifiedCounts.get(item.topic) ?? 0,
+  }))
+    .filter((item) => item.verifiedCount <= 1)
+    .sort((a, b) => {
+      if (b.probability !== a.probability) {
+        return b.probability - a.probability;
+      }
+      if (b.isTrending !== a.isTrending) {
+        return b.isTrending ? 1 : -1;
+      }
+      if (a.verifiedCount !== b.verifiedCount) {
+        return a.verifiedCount - b.verifiedCount;
+      }
+      return a.topic.localeCompare(b.topic);
+    });
+
   return {
     summary: {
       dueNow,
@@ -411,6 +503,8 @@ export async function fetchDashboardAnalytics(
       leechCount,
       rolling7dAccuracy: latestRolling7d,
     },
+    highYieldReadiness,
+    highYieldGaps,
     trajectory,
     doctrineMastery,
     formatBreakdown,

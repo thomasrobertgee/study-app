@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEFAULT_UNTAGGED_EXAM_WEIGHT } from "@/lib/study/exam-probabilities";
 import { requireAuthenticatedUser } from "@/lib/supabase/auth-guard";
 import type { Json, QuestionType } from "@/types/database";
 
@@ -13,19 +14,52 @@ export interface ExamQuestionItem {
   doc_title: string;
   doc_category: string;
   source_reference: string;
+  exam_probability: number | null;
+  is_trending: boolean;
+  probability_topic: string | null;
 }
 
 interface GenerateExamBody {
   totalQuestions?: unknown;
 }
 
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
+function getExamWeight(row: { exam_probability: number | null }): number {
+  return row.exam_probability !== null && row.exam_probability > 0
+    ? row.exam_probability
+    : DEFAULT_UNTAGGED_EXAM_WEIGHT;
+}
+
+function weightedSample<T>(
+  items: T[],
+  count: number,
+  getWeight: (item: T) => number,
+): T[] {
+  if (count <= 0 || items.length === 0) {
+    return [];
   }
-  return copy;
+  const pool = [...items];
+  const target = Math.min(count, pool.length);
+  const picked: T[] = [];
+
+  for (let i = 0; i < target; i += 1) {
+    let totalWeight = 0;
+    for (const item of pool) {
+      totalWeight += Math.max(1, getWeight(item));
+    }
+    let r = Math.random() * totalWeight;
+    let chosenIdx = pool.length - 1;
+    for (let j = 0; j < pool.length; j += 1) {
+      r -= Math.max(1, getWeight(pool[j]));
+      if (r <= 0) {
+        chosenIdx = j;
+        break;
+      }
+    }
+    picked.push(pool[chosenIdx]);
+    pool.splice(chosenIdx, 1);
+  }
+
+  return picked;
 }
 
 function sanitizeOptions(raw: Json | null): string[] | null {
@@ -60,7 +94,7 @@ export async function POST(request: Request) {
     supabase
       .from("questions")
       .select(
-        "id, type, prompt, options, max_marks, source_doc_id, source_reference",
+        "id, type, prompt, options, max_marks, source_doc_id, source_reference, exam_probability, is_trending, probability_topic",
       )
       .eq("status", "verified"),
     supabase.from("doctrine_docs").select("id, title, category"),
@@ -92,19 +126,17 @@ export async function POST(request: Request) {
   );
 
   const targetCount = Math.min(requestedTotal, allVerified.length);
-  const mcqs = shuffle(allVerified.filter((q) => q.type === "mcq"));
-  const fillGaps = shuffle(allVerified.filter((q) => q.type === "fill_gap"));
-  const shortAnswers = shuffle(
-    allVerified.filter((q) => q.type === "short_answer"),
-  );
+  const mcqs = allVerified.filter((q) => q.type === "mcq");
+  const fillGaps = allVerified.filter((q) => q.type === "fill_gap");
+  const shortAnswers = allVerified.filter((q) => q.type === "short_answer");
 
   const wantMcq = Math.round(targetCount * 0.4);
   const wantFill = Math.round(targetCount * 0.25);
   const wantShort = Math.max(0, targetCount - wantMcq - wantFill);
 
-  const pickedMcq = mcqs.slice(0, wantMcq);
-  const pickedFill = fillGaps.slice(0, wantFill);
-  const pickedShort = shortAnswers.slice(0, wantShort);
+  const pickedMcq = weightedSample(mcqs, wantMcq, getExamWeight);
+  const pickedFill = weightedSample(fillGaps, wantFill, getExamWeight);
+  const pickedShort = weightedSample(shortAnswers, wantShort, getExamWeight);
 
   const selectedIds = new Set([
     ...pickedMcq.map((q) => q.id),
@@ -114,10 +146,14 @@ export async function POST(request: Request) {
 
   const combined = [...pickedMcq, ...pickedFill, ...pickedShort];
   if (combined.length < targetCount) {
-    const leftovers = shuffle(
-      allVerified.filter((q) => !selectedIds.has(q.id)),
+    const remainingPool = allVerified.filter((q) => !selectedIds.has(q.id));
+    combined.push(
+      ...weightedSample(
+        remainingPool,
+        targetCount - combined.length,
+        getExamWeight,
+      ),
     );
-    combined.push(...leftovers.slice(0, targetCount - combined.length));
   }
 
   // Distribute question types evenly across Block 1 and Block 2
@@ -153,6 +189,9 @@ export async function POST(request: Request) {
       doc_title: doc?.title ?? "General / Unlinked Doctrine",
       doc_category: doc?.category ?? "General",
       source_reference: row.source_reference,
+      exam_probability: row.exam_probability,
+      is_trending: row.is_trending,
+      probability_topic: row.probability_topic,
     };
   };
 

@@ -11,7 +11,12 @@ import { createClient } from "@/lib/supabase/server";
 import type { QuestionType } from "@/types/database";
 
 interface StudyPageProps {
-  searchParams: Promise<{ mode?: string; docId?: string; type?: string }>;
+  searchParams: Promise<{
+    mode?: string;
+    docId?: string;
+    type?: string;
+    highYield?: string;
+  }>;
 }
 
 function parseMode(raw?: string): StudyMode {
@@ -32,6 +37,7 @@ export default async function StudyPage({ searchParams }: StudyPageProps) {
   const params = await searchParams;
   const initialMode = parseMode(params.mode);
   const initialTypeFilter = parseTypeFilter(params.type);
+  const initialHighYieldOnly = params.highYield === "true";
   const initialDocId = params.docId?.trim() || null;
 
   let counts: StudyModeCounts = {
@@ -39,6 +45,7 @@ export default async function StudyPage({ searchParams }: StudyPageProps) {
     sprintDue: 0,
     leechCount: 0,
     totalVerified: 0,
+    highYieldCount: 0,
     typeCounts: {
       all: 0,
       mcq: 0,
@@ -63,6 +70,7 @@ export default async function StudyPage({ searchParams }: StudyPageProps) {
         userId: user.id,
         mode: initialMode,
         typeFilter: initialTypeFilter,
+        highYieldOnly: initialHighYieldOnly,
         docId: initialDocId,
       });
       counts = loaded.counts;
@@ -77,6 +85,7 @@ export default async function StudyPage({ searchParams }: StudyPageProps) {
     <StudyEngineClient
       initialMode={initialMode}
       initialTypeFilter={initialTypeFilter}
+      initialHighYieldOnly={initialHighYieldOnly}
       initialCounts={counts}
       initialCards={cards}
       initialDocFilter={docFilter}

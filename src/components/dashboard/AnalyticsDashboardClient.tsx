@@ -147,6 +147,8 @@ export function AnalyticsDashboardClient({
 
   const {
     summary,
+    highYieldReadiness,
+    highYieldGaps,
     trajectory,
     doctrineMastery,
     formatBreakdown,
@@ -199,7 +201,7 @@ export function AnalyticsDashboardClient({
       {/* Compact KPI Strip */}
       <section
         aria-label="Summary metrics"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4"
       >
         <div className="rounded-xl border border-surface-700 bg-surface-900 p-4">
           <p className="text-xs text-ink-secondary">Due Now</p>
@@ -235,6 +237,57 @@ export function AnalyticsDashboardClient({
         </div>
 
         <div className="rounded-xl border border-surface-700 bg-surface-900 p-4">
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-xs text-ink-secondary">High-Yield (67%+)</p>
+            <Link
+              href="/study?highYield=true"
+              className="font-mono text-[10px] text-rose-300 hover:underline"
+            >
+              Drill →
+            </Link>
+          </div>
+          <p
+            className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
+              highYieldReadiness.accuracyPercent === null
+                ? "text-ink-muted"
+                : highYieldReadiness.accuracyPercent >= 85
+                  ? "text-emerald-verified"
+                  : highYieldReadiness.accuracyPercent >= 70
+                    ? "text-amber-alert"
+                    : "text-signal"
+            }`}
+          >
+            {highYieldReadiness.accuracyPercent !== null
+              ? `${highYieldReadiness.accuracyPercent}%`
+              : "—"}
+          </p>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-800">
+            <div
+              className={`h-full rounded-full ${
+                highYieldReadiness.accuracyPercent === null
+                  ? "bg-surface-700"
+                  : highYieldReadiness.accuracyPercent >= 85
+                    ? "bg-emerald-verified"
+                    : highYieldReadiness.accuracyPercent >= 70
+                      ? "bg-amber-alert"
+                      : "bg-signal"
+              }`}
+              style={{
+                width: `${
+                  highYieldReadiness.accuracyPercent !== null
+                    ? Math.min(100, Math.max(4, highYieldReadiness.accuracyPercent))
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            {highYieldReadiness.testedCount}/{highYieldReadiness.verifiedCount}{" "}
+            Qs • {highYieldReadiness.unaidedAttempts} attempts
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-surface-700 bg-surface-900 p-4">
           <p className="text-xs text-ink-secondary">Verified Bank</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-emerald-verified">
             {summary.verifiedBank}
@@ -244,7 +297,7 @@ export function AnalyticsDashboardClient({
           </p>
         </div>
 
-        <div className="rounded-xl border border-surface-700 bg-surface-900 p-4">
+        <div className="col-span-2 rounded-xl border border-surface-700 bg-surface-900 p-4 sm:col-span-1">
           <p className="text-xs text-ink-secondary">Active Leeches</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-amber-alert">
             {summary.leechCount}
@@ -620,6 +673,75 @@ export function AnalyticsDashboardClient({
           </div>
         </section>
       </div>
+
+      {/* PANEL 5: Smyrk 2024 High-Yield Gaps (67%-100% topics with 0-1 verified questions) */}
+      <section className="rounded-xl border border-surface-700 bg-surface-900 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-700 pb-3">
+          <div className="flex items-center gap-2">
+            <Flame className="h-4 w-4 text-rose-400" />
+            <h2 className="text-sm font-semibold text-ink-primary">
+              High-Yield Gaps (Ben Smyrk 67%–100%)
+            </h2>
+          </div>
+          <span className="font-mono text-[11px] text-ink-muted">
+            {highYieldGaps.length === 0
+              ? "All high-yield topics covered (2+ Qs)"
+              : `${highYieldGaps.length} topics with 0–1 verified Qs`}
+          </span>
+        </div>
+
+        <p className="mt-2 text-xs text-ink-secondary">
+          Topics appearing in 67%–100% of recent FRV SO1 exams that currently
+          have zero or one verified question in your bank.
+        </p>
+
+        {highYieldGaps.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-emerald-verified/35 bg-emerald-verified/10 px-4 py-3 text-xs text-emerald-verified">
+            All 67%–100% Smyrk topics currently have at least 2 verified
+            questions.
+          </div>
+        ) : (
+          <div className="mt-4 grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+            {highYieldGaps.map((gap) => (
+              <div
+                key={gap.topic}
+                className="flex items-center justify-between gap-2 rounded-lg border border-surface-700 bg-surface-950 px-3 py-2.5 text-xs"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="truncate font-medium text-ink-primary">
+                    {gap.topic}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                        gap.probability >= 83
+                          ? "border-rose-500/45 bg-rose-500/15 text-rose-300"
+                          : "border-amber-alert/45 bg-amber-alert/15 text-amber-alert"
+                      }`}
+                    >
+                      {gap.probability}% Prob
+                    </span>
+                    {gap.isTrending && (
+                      <span className="rounded border border-orange-400/45 bg-orange-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-orange-300">
+                        Trending
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                    gap.verifiedCount === 0
+                      ? "border-signal/45 bg-signal-muted/40 text-signal"
+                      : "border-amber-alert/45 bg-amber-alert/10 text-amber-alert"
+                  }`}
+                >
+                  {gap.verifiedCount} {gap.verifiedCount === 1 ? "Q" : "Qs"}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

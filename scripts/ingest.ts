@@ -148,6 +148,10 @@ async function collectStudyFiles(dir: string): Promise<string[]> {
       const nested = await collectStudyFiles(fullPath);
       files.push(...nested);
     } else if (entry.isFile()) {
+      if (/smyrk.*probability.*chart/i.test(entry.name)) {
+        console.log(`Skipping reference chart: ${entry.name}`);
+        continue;
+      }
       const ext = path.extname(entry.name).toLowerCase();
       if (SUPPORTED_EXTENSIONS.has(ext)) {
         files.push(fullPath);

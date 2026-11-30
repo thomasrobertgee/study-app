@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     supabase
       .from("questions")
       .select(
-        "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_citations"
+        "id, type, prompt, options, model_answer, max_marks, source_doc_id, source_reference, status, fact_check_citations, exam_probability, is_trending, probability_topic"
       )
       .eq("id", questionId)
       .maybeSingle(),

@@ -21,6 +21,7 @@ import {
   DoctrineReferenceList,
   MobileDoctrineDrawer,
 } from "@/components/study/DoctrineReferencePanel";
+import { ExamProbabilityBadge } from "@/components/study/ExamProbabilityBadge";
 import { QuestionOriginBadge } from "@/components/study/QuestionOriginBadge";
 import { VoiceDictationButton } from "@/components/study/VoiceDictationButton";
 import type {
@@ -65,6 +66,7 @@ interface CompletedItemSummary {
 interface StudyEngineClientProps {
   initialMode: StudyMode;
   initialTypeFilter?: "all" | QuestionType;
+  initialHighYieldOnly?: boolean;
   initialCounts: StudyModeCounts;
   initialCards: StudyCard[];
   initialDocFilter: StudyDocFilter | null;
@@ -100,6 +102,7 @@ function countPromptGaps(prompt: string): number {
 export function StudyEngineClient({
   initialMode,
   initialTypeFilter = "all",
+  initialHighYieldOnly = false,
   initialCounts,
   initialCards,
   initialDocFilter,
@@ -110,6 +113,9 @@ export function StudyEngineClient({
   const [mode, setMode] = useState<StudyMode>(initialMode);
   const [typeFilter, setTypeFilter] = useState<"all" | QuestionType>(
     initialTypeFilter,
+  );
+  const [highYieldOnly, setHighYieldOnly] = useState<boolean>(
+    initialHighYieldOnly,
   );
   const [practiceAhead, setPracticeAhead] = useState(false);
   const [docFilter, setDocFilter] = useState<StudyDocFilter | null>(
@@ -150,14 +156,19 @@ export function StudyEngineClient({
     nextTypeFilter: "all" | QuestionType = typeFilter,
     includeEarly: boolean = false,
     nextDocId: string | null = docFilter?.id ?? null,
+    nextHighYieldOnly: boolean = highYieldOnly,
   ) {
     setIsLoadingQueue(true);
     setSubmitError(null);
     try {
+      const effectiveHighYield = nextMode === "leech" ? false : nextHighYieldOnly;
       const params = new URLSearchParams({
         mode: nextMode,
         type: nextMode === "daily" ? nextTypeFilter : "all",
       });
+      if (effectiveHighYield) {
+        params.set("highYield", "true");
+      }
       if (includeEarly) {
         params.set("includeEarly", "true");
       }
@@ -170,6 +181,7 @@ export function StudyEngineClient({
       });
       const payload = (await response.json()) as {
         typeFilter?: "all" | QuestionType;
+        highYieldOnly?: boolean;
         counts?: StudyModeCounts;
         cards?: StudyCard[];
         docFilter?: StudyDocFilter | null;
@@ -182,6 +194,7 @@ export function StudyEngineClient({
         const nextCards = payload.cards ?? [];
         setMode(nextMode);
         setTypeFilter(payload.typeFilter ?? nextTypeFilter);
+        setHighYieldOnly(payload.highYieldOnly ?? effectiveHighYield);
         setPracticeAhead(includeEarly);
         setDocFilter(nextMode === "daily" ? (payload.docFilter ?? null) : null);
         if (payload.counts) {
@@ -353,33 +366,74 @@ export function StudyEngineClient({
         })}
       </div>
 
-      {/* Type filter pills for Daily Review */}
-      {mode === "daily" && (
+      {/* Type filter pills & High Yield toggle */}
+      {(mode === "daily" || mode === "sprint") && (
         <div className="flex flex-wrap items-center gap-2">
-          {TYPE_FILTERS.map((filter) => {
-            const active = typeFilter === filter.id;
-            const filterCount = counts.typeCounts[filter.id];
-            return (
-              <button
-                key={filter.id}
-                type="button"
-                disabled={isLoadingQueue}
-                onClick={() =>
-                  void loadModeQueue("daily", filter.id, practiceAhead)
-                }
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "border-signal/60 bg-signal-muted/40 text-ink-primary"
-                    : "border-surface-700 bg-surface-900 text-ink-secondary hover:text-ink-primary"
-                }`}
-              >
-                {filter.label}{" "}
-                <span className="font-mono tabular-nums text-ink-muted">
-                  ({filterCount})
-                </span>
-              </button>
-            );
-          })}
+          {mode === "daily" &&
+            TYPE_FILTERS.map((filter) => {
+              const active = typeFilter === filter.id;
+              const filterCount = counts.typeCounts[filter.id];
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  disabled={isLoadingQueue}
+                  onClick={() =>
+                    void loadModeQueue(
+                      "daily",
+                      filter.id,
+                      practiceAhead,
+                      docFilter?.id ?? null,
+                      highYieldOnly,
+                    )
+                  }
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-signal/60 bg-signal-muted/40 text-ink-primary"
+                      : "border-surface-700 bg-surface-900 text-ink-secondary hover:text-ink-primary"
+                  }`}
+                >
+                  {filter.label}{" "}
+                  <span className="font-mono tabular-nums text-ink-muted">
+                    ({filterCount})
+                  </span>
+                </button>
+              );
+            })}
+
+          <button
+            type="button"
+            disabled={isLoadingQueue}
+            aria-pressed={highYieldOnly}
+            onClick={() =>
+              void loadModeQueue(
+                mode,
+                mode === "daily" ? typeFilter : "all",
+                practiceAhead,
+                docFilter?.id ?? null,
+                !highYieldOnly,
+              )
+            }
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              highYieldOnly
+                ? "border-rose-500/60 bg-rose-500/15 text-rose-200"
+                : "border-surface-700 bg-surface-900 text-ink-secondary hover:border-amber-alert/40 hover:text-ink-primary"
+            }`}
+          >
+            <Flame
+              className={`h-3.5 w-3.5 shrink-0 ${
+                highYieldOnly ? "text-rose-400" : "text-amber-alert"
+              }`}
+            />
+            <span>High Yield (67%+)</span>
+            <span
+              className={`font-mono tabular-nums ${
+                highYieldOnly ? "text-rose-300" : "text-ink-muted"
+              }`}
+            >
+              ({counts.highYieldCount})
+            </span>
+          </button>
         </div>
       )}
 
@@ -426,7 +480,11 @@ export function StudyEngineClient({
           const selectedTypeTotal =
             mode === "daily"
               ? counts.typeCounts[typeFilter]
-              : counts.totalVerified;
+              : highYieldOnly
+                ? counts.highYieldCount
+                : counts.totalVerified;
+          const noHighYieldQuestions =
+            mode !== "leech" && highYieldOnly && counts.highYieldCount === 0;
           const noCardsForSelectedType =
             mode === "daily" && typeFilter !== "all" && selectedTypeTotal === 0;
 
@@ -438,11 +496,15 @@ export function StudyEngineClient({
                   ? "No leech cards (3+ lapses)"
                   : counts.totalVerified === 0
                     ? "No verified questions in your bank yet"
-                    : noCardsForSelectedType
-                      ? `No verified ${selectedTypeLabel} questions in your bank yet`
-                      : typeFilter !== "all" && mode === "daily"
-                        ? `No due ${selectedTypeLabel} cards right now`
-                        : "No due cards right now"}
+                    : noHighYieldQuestions
+                      ? "No High Yield (67%+) questions tagged yet"
+                      : noCardsForSelectedType
+                        ? `No verified ${selectedTypeLabel} questions match this filter`
+                        : highYieldOnly
+                          ? "No due High Yield (67%+) cards right now"
+                          : typeFilter !== "all" && mode === "daily"
+                            ? `No due ${selectedTypeLabel} cards right now`
+                            : "No due cards right now"}
               </h2>
               <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-secondary">
                 {counts.totalVerified === 0
@@ -451,15 +513,42 @@ export function StudyEngineClient({
                     : "Ask your admin to verify questions before studying."
                   : mode === "leech"
                     ? "Great work — questions only enter Leech Drill once lapse count reaches 3."
-                    : noCardsForSelectedType
-                      ? `There are currently 0 verified ${selectedTypeLabel} questions available.`
-                      : "Your FSRS queue is caught up. You can study ahead from your verified bank if you want extra practice."}
+                    : noHighYieldQuestions
+                      ? "Run the Smyrk probability tagger or toggle off High Yield (67%+) to study all verified questions."
+                      : noCardsForSelectedType
+                        ? `There are currently 0 verified ${selectedTypeLabel} questions for the current filter.`
+                        : "Your FSRS queue is caught up. You can study ahead from your verified bank if you want extra practice."}
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
-                {noCardsForSelectedType && (
+                {noHighYieldQuestions && (
                   <button
                     type="button"
-                    onClick={() => void loadModeQueue("daily", "all", false)}
+                    onClick={() =>
+                      void loadModeQueue(
+                        mode,
+                        typeFilter,
+                        false,
+                        docFilter?.id ?? null,
+                        false,
+                      )
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
+                  >
+                    <span>Show All Questions</span>
+                  </button>
+                )}
+                {noCardsForSelectedType && !noHighYieldQuestions && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadModeQueue(
+                        "daily",
+                        "all",
+                        false,
+                        docFilter?.id ?? null,
+                        highYieldOnly,
+                      )
+                    }
                     className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
                   >
                     <span>Show All Types</span>
@@ -469,7 +558,13 @@ export function StudyEngineClient({
                   <button
                     type="button"
                     onClick={() =>
-                      void loadModeQueue(mode, typeFilter, true)
+                      void loadModeQueue(
+                        mode,
+                        typeFilter,
+                        true,
+                        docFilter?.id ?? null,
+                        highYieldOnly,
+                      )
                     }
                     className="inline-flex items-center gap-2 rounded-lg bg-signal px-4 py-2.5 text-xs font-semibold text-white hover:bg-signal-hover"
                   >
@@ -505,6 +600,11 @@ export function StudyEngineClient({
                     : "Short Answer"}
               </span>
               <QuestionOriginBadge origin={currentCard.origin} />
+              <ExamProbabilityBadge
+                examProbability={currentCard.exam_probability}
+                isTrending={currentCard.is_trending}
+                probabilityTopic={currentCard.probability_topic}
+              />
               <span className="font-mono text-xs text-ink-muted">
                 {currentCard.max_marks}{" "}
                 {currentCard.max_marks === 1 ? "mark" : "marks"}
@@ -784,6 +884,11 @@ export function StudyEngineClient({
                       : "Short Answer"}
                 </span>
                 <QuestionOriginBadge origin={currentCard.origin} />
+                <ExamProbabilityBadge
+                  examProbability={currentCard.exam_probability}
+                  isTrending={currentCard.is_trending}
+                  probabilityTopic={currentCard.probability_topic}
+                />
               </div>
 
               <p className="mt-2.5 text-xs font-medium text-ink-muted">

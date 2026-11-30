@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
     "import-mcqs": "tsx scripts/import-mcqs.ts",
-    "recheck-ferg-and-regs": "tsx scripts/recheck-ferg-and-regs.ts"
+    "recheck-ferg-and-regs": "tsx scripts/recheck-ferg-and-regs.ts",
+    "tag-probability": "tsx scripts/tag-exam-probability.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

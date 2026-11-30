@@ -26,6 +26,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const mode = parseMode(searchParams.get("mode"));
   const typeFilter = parseTypeFilter(searchParams.get("type"));
+  const highYieldOnly = searchParams.get("highYield") === "true";
   const includeEarly = searchParams.get("includeEarly") === "true";
   const docId = searchParams.get("docId")?.trim() || null;
 
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
       userId: auth.userId,
       mode,
       typeFilter,
+      highYieldOnly,
       includeEarly,
       docId,
     });
