@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { synthesizeStrictDoctrineAnswer } from "@/lib/ai/doctrine-rag";
 import { embedText, formatVectorLiteral } from "@/lib/ai/gemini";
+import { classifyDoctrineGroup } from "@/lib/doctrine/categories";
 import { requireAuthenticatedUser } from "@/lib/supabase/auth-guard";
+import type { MatchDoctrineChunkRow } from "@/types/database";
 
 interface SearchRequestBody {
   query?: unknown;
   category?: unknown;
+  docId?: unknown;
   matchCount?: unknown;
   matchThreshold?: unknown;
 }
@@ -32,6 +35,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const docId =
+    typeof body.docId === "string" && body.docId.trim() !== ""
+      ? body.docId.trim()
+      : null;
+
   const category =
     typeof body.category === "string" &&
     body.category.trim() !== "" &&
@@ -56,25 +64,119 @@ export async function POST(request: Request) {
       : 0.38;
 
   try {
-    const embedding = await embedText(query);
-    const vectorLiteral = formatVectorLiteral(embedding);
+    const needsDocLookup = docId !== null || category !== null;
+    const [embedding, docsRes] = await Promise.all([
+      embedText(query),
+      needsDocLookup
+        ? supabase.from("doctrine_docs").select("id, title, category")
+        : Promise.resolve({ data: null, error: null }),
+    ]);
 
-    // Query ONLY doctrine_chunks via pgvector
-    const { data, error } = await supabase.rpc("match_doctrine_chunks", {
-      query_embedding: vectorLiteral,
-      match_threshold: matchThreshold,
-      match_count: matchCount,
-      filter_category: category,
-    });
-
-    if (error) {
+    if (docsRes.error) {
       return NextResponse.json(
-        { error: `Doctrine search failed: ${error.message}` },
+        { error: `Failed to load doctrine metadata: ${docsRes.error.message}` },
         { status: 500 },
       );
     }
 
-    const chunks = data ?? [];
+    const vectorLiteral = formatVectorLiteral(embedding);
+    const docs = docsRes.data ?? [];
+    let chunks: MatchDoctrineChunkRow[] = [];
+
+    if (docId) {
+      const { data, error } = await supabase.rpc("match_doctrine_chunks", {
+        query_embedding: vectorLiteral,
+        match_threshold: Math.min(matchThreshold, 0.2),
+        match_count: 40,
+        filter_category: null,
+      });
+
+      if (error) {
+        return NextResponse.json(
+          { error: `Doctrine search failed: ${error.message}` },
+          { status: 500 },
+        );
+      }
+
+      chunks = (data ?? [])
+        .filter((chunk) => chunk.doc_id === docId)
+        .slice(0, matchCount);
+
+      if (chunks.length === 0) {
+        const targetDoc = docs.find((d) => d.id === docId);
+        const { data: fallbackRows, error: fallbackError } = await supabase
+          .from("doctrine_chunks")
+          .select("id, doc_id, page_number, content")
+          .eq("doc_id", docId)
+          .order("page_number", { ascending: true })
+          .limit(matchCount);
+
+        if (fallbackError) {
+          return NextResponse.json(
+            { error: `Doctrine fallback failed: ${fallbackError.message}` },
+            { status: 500 },
+          );
+        }
+
+        chunks = (fallbackRows ?? []).map((row) => ({
+          id: row.id,
+          doc_id: row.doc_id,
+          doc_title: targetDoc?.title ?? "Official Doctrine",
+          doc_category: targetDoc?.category ?? "Doctrine",
+          page_number: row.page_number,
+          content: row.content,
+          similarity: 0.5,
+        }));
+      }
+    } else if (category) {
+      const lowerCategory = category.toLowerCase();
+      const allowedDocIds = new Set(
+        docs
+          .filter(
+            (doc) =>
+              classifyDoctrineGroup(doc) === category ||
+              doc.category.toLowerCase() === lowerCategory,
+          )
+          .map((doc) => doc.id),
+      );
+
+      if (allowedDocIds.size > 0) {
+        const { data, error } = await supabase.rpc("match_doctrine_chunks", {
+          query_embedding: vectorLiteral,
+          match_threshold: matchThreshold,
+          match_count: Math.max(matchCount * 6, 30),
+          filter_category: null,
+        });
+
+        if (error) {
+          return NextResponse.json(
+            { error: `Doctrine search failed: ${error.message}` },
+            { status: 500 },
+          );
+        }
+
+        chunks = (data ?? [])
+          .filter((chunk) => allowedDocIds.has(chunk.doc_id))
+          .slice(0, matchCount);
+      }
+    } else {
+      const { data, error } = await supabase.rpc("match_doctrine_chunks", {
+        query_embedding: vectorLiteral,
+        match_threshold: matchThreshold,
+        match_count: matchCount,
+        filter_category: null,
+      });
+
+      if (error) {
+        return NextResponse.json(
+          { error: `Doctrine search failed: ${error.message}` },
+          { status: 500 },
+        );
+      }
+
+      chunks = data ?? [];
+    }
+
     const synthesis = await synthesizeStrictDoctrineAnswer(query, chunks);
 
     return NextResponse.json({
