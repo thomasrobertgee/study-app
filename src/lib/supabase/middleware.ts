@@ -31,6 +31,7 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (
+    pathname === "/api/keep-alive" ||
     pathname === "/manifest.json" ||
     pathname === "/sw.js" ||
     pathname === "/offline" ||
